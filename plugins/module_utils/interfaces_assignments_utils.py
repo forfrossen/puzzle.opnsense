@@ -59,6 +59,7 @@ class InterfaceAssignment:
     identifier: str
     device: str
     descr: Optional[str] = None
+    enabled: bool = True
 
     # since only the above attributes are needed, the rest is handled here
     extra_attrs: Dict[str, Any] = field(default_factory=dict, repr=False)
@@ -68,12 +69,16 @@ class InterfaceAssignment:
         identifier: str,
         device: str,
         descr: Optional[str] = None,
+        enabled: Optional[bool] = None,
         **kwargs,
     ):
         self.identifier = identifier
         self.device = device
         if descr is not None:
             self.descr = descr
+        # enabled (interface "enable" checkbox). Default True unless explicitly False.
+        if enabled is not None:
+            self.enabled = bool(enabled)
         self.extra_attrs = kwargs
 
     @staticmethod
@@ -99,6 +104,13 @@ class InterfaceAssignment:
                 if_key = value.pop("if", None)
                 if if_key is not None:
                     value["device"] = if_key
+            # <enable/> present in XML -> enabled=True; absent -> False
+            if "enable" in value:
+                # OPNsense stores <enable/> as an empty node; presence is enough
+                value.pop("enable", None)
+                value["enabled"] = True
+            else:
+                value["enabled"] = False
             break  # Only process the first key, assuming there's only one
 
         # Return only the content of the dictionary without the key
@@ -127,6 +139,9 @@ class InterfaceAssignment:
         # Special handling for 'device' and 'descr'
         SubElement(main_element, "if").text = interface_assignment_dict.get("device")
         SubElement(main_element, "descr").text = interface_assignment_dict.get("descr")
+        # Set the "enable" flag as an empty <enable/> node when enabled
+        if bool(interface_assignment_dict.get("enabled")):
+            SubElement(main_element, "enable")
 
         # handle special cases
         if getattr(self, "alias-subnet", None):
@@ -212,6 +227,7 @@ class InterfaceAssignment:
             "identifier": params.get("identifier"),
             "device": params.get("device"),
             "descr": params.get("description"),
+            "enabled": params.get("enabled"),
         }
 
         interface_assignment_dict = {
@@ -393,6 +409,7 @@ class InterfacesSet(OPNsenseModuleConfig):
                 identifier=interface_assignment.identifier,
                 device=interface_assignment.device,
                 descr=interface_assignment.descr,
+                enabled=interface_assignment.enabled,
             )
 
             self._interfaces_assignments.append(interface_to_create)

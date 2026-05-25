@@ -98,6 +98,7 @@ def main():
         "identifier": {"type": "str", "required": True},
         "device": {"type": "str", "required": True},
         "description": {"type": "str", "required": False},
+        "enabled": {"type": "bool", "required": False, "default": False},
     }
 
     module = AnsibleModule(
