@@ -59,6 +59,7 @@ class InterfaceAssignment:
     identifier: str
     device: str
     descr: Optional[str] = None
+    enabled: bool = True
 
     # since only the above attributes are needed, the rest is handled here
     extra_attrs: Dict[str, Any] = field(default_factory=dict, repr=False)
@@ -68,12 +69,16 @@ class InterfaceAssignment:
         identifier: str,
         device: str,
         descr: Optional[str] = None,
+        enabled: Optional[bool] = None,
         **kwargs,
     ):
         self.identifier = identifier
         self.device = device
         if descr is not None:
             self.descr = descr
+        # enabled (Checkbox in GUI). Standard: True, außer explizit False.
+        if enabled is not None:
+            self.enabled = bool(enabled)
         self.extra_attrs = kwargs
 
     @staticmethod
@@ -99,6 +104,13 @@ class InterfaceAssignment:
                 if_key = value.pop("if", None)
                 if if_key is not None:
                     value["device"] = if_key
+            # <enable/> im XML → enabled=True; fehlt → False
+            if "enable" in value:
+                # in OPNsense ist <enable/> meist leer; Anwesenheit reicht
+                value.pop("enable", None)
+                value["enabled"] = True
+            else:
+                value["enabled"] = False
             break  # Only process the first key, assuming there's only one
 
         # Return only the content of the dictionary without the key
@@ -127,6 +139,9 @@ class InterfaceAssignment:
         # Special handling for 'device' and 'descr'
         SubElement(main_element, "if").text = interface_assignment_dict.get("device")
         SubElement(main_element, "descr").text = interface_assignment_dict.get("descr")
+        # enabled-Flag als leerer <enable/>-Knoten setzen
+        if bool(interface_assignment_dict.get("enabled")):
+            SubElement(main_element, "enable")
 
         # handle special cases
         if getattr(self, "alias-subnet", None):
@@ -212,6 +227,14 @@ class InterfaceAssignment:
             "identifier": params.get("identifier"),
             "device": params.get("device"),
             "descr": params.get("description"),
+            "enabled": params.get("enabled"),
+            "ipv4_address": params.get("ipv4_address"),
+            "ipv4_prefix": params.get("ipv4_prefix"),
+            "ipv4_gateway": params.get("ipv4_gateway"),
+            "ipv6_address": params.get("ipv6_address"),
+            "ipv6_prefix": params.get("ipv6_prefix"),
+            "ipv6_gateway": params.get("ipv6_gateway"),
+            "ipv4_type": "static"
         }
 
         interface_assignment_dict = {
@@ -220,7 +243,23 @@ class InterfaceAssignment:
             if value is not None
         }
 
-        return cls(**interface_assignment_dict)
+        # Map IPv4/IPv6 Felder (OPNsense XML keys)
+        extra: dict = {}
+        if params.get("ipv4_address"):
+            extra["ipaddr"] = params["ipv4_address"]
+        if params.get("ipv4_prefix") is not None:
+            extra["subnet"] = int(params["ipv4_prefix"])
+        if params.get("ipv4_gateway"):
+            extra["gateway"] = params["ipv4_gateway"]
+        if params.get("ipv6_address"):
+            extra["ipaddrv6"] = params["ipv6_address"]
+        if params.get("ipv6_prefix") is not None:
+            extra["subnetv6"] = int(params["ipv6_prefix"])
+        if params.get("ipv6_gateway"):
+            extra["gatewayv6"] = params["ipv6_gateway"]
+
+        return cls(**interface_assignment_dict, **extra)
+        # return cls(**interface_assignment_dict)
 
 
 class InterfacesSet(OPNsenseModuleConfig):
@@ -393,6 +432,8 @@ class InterfacesSet(OPNsenseModuleConfig):
                 identifier=interface_assignment.identifier,
                 device=interface_assignment.device,
                 descr=interface_assignment.descr,
+                enabled=interface_assignment.enabled,
+
             )
 
             self._interfaces_assignments.append(interface_to_create)

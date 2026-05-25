@@ -98,6 +98,13 @@ def main():
         "identifier": {"type": "str", "required": True},
         "device": {"type": "str", "required": True},
         "description": {"type": "str", "required": False},
+        "enabled": {"type": "bool", "required": False, "default": False},
+        "ipv4_address": {"type": "str", "required": False},
+        "ipv4_prefix": {"type": "int", "required": False},
+        "ipv4_gateway": {"type": "str", "required": False},
+        "ipv6_address": {"type": "str", "required": False},
+        "ipv6_prefix": {"type": "int", "required": False},
+        "ipv6_gateway": {"type": "str", "required": False},
     }
 
     module = AnsibleModule(
@@ -117,6 +124,7 @@ def main():
     }
 
     interface_assignment = InterfaceAssignment.from_ansible_module_params(module.params)
+
 
     with InterfacesSet() as interfaces_set:
 
